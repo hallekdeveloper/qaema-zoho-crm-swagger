@@ -35,6 +35,17 @@ paths:
     post:
       tags: [OAuth]
       summary: Refresh access token
+      description: |
+        Generates a Zoho OAuth access token using refresh_token grant.
+
+        **Important — Swagger "Execute" from browser will fail with "Failed to fetch" (CORS).**
+        Zoho Accounts (`accounts.zoho.sa`) does not allow browser cross-origin calls from Swagger/Vercel.
+        This is expected. Test this API with **Postman** or **curl** instead (server-side / non-browser).
+
+        Example curl:
+        ```
+        curl -X POST "https://accounts.zoho.sa/oauth/v2/token?client_id=YOUR_CLIENT_ID&client_secret=YOUR_CLIENT_SECRET&grant_type=refresh_token&refresh_token=YOUR_REFRESH_TOKEN"
+        ```
       operationId: refreshAccessToken
       servers:
         - url: https://accounts.zoho.sa
