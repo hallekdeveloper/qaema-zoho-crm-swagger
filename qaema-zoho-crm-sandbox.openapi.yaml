@@ -1,0 +1,373 @@
+openapi: 3.0.3
+info:
+  title: Qaema ↔ Zoho CRM Integration APIs (Sandbox)
+  description: |
+    Integration contract for Qaema → Zoho CRM Sandbox custom function APIs.
+
+    **Environment:** Zoho CRM Sandbox (`sandbox.zohoapis.sa`)  
+    **Auth:** OAuth 2.0 refresh-token flow → `Authorization: Zoho-oauthtoken {access_token}`  
+    **Function prefix (Non-Prod):** `dev_`
+
+    Unique Account key in request JSON: `Qaema_Customer_ID`  
+    Stored / searched in CRM on field API name: `Qaemaa_Account_ID`
+  version: 1.0.0
+  contact:
+    name: Neotek / Waqas (Hallek)
+
+servers:
+  - url: https://sandbox.zohoapis.sa
+    description: Zoho CRM Sandbox (Non-Prod)
+  - url: https://accounts.zoho.sa
+    description: Zoho Accounts (OAuth token)
+
+tags:
+  - name: OAuth
+    description: Access token generation
+  - name: Accounts
+    description: Account create / update upsert
+  - name: Contacts
+    description: Contact create / update upsert (planned / existing)
+
+paths:
+  /oauth/v2/token:
+    post:
+      tags: [OAuth]
+      summary: Refresh access token
+      operationId: refreshAccessToken
+      servers:
+        - url: https://accounts.zoho.sa
+      parameters:
+        - name: client_id
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: client_secret
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: grant_type
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [refresh_token]
+        - name: refresh_token
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Token issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenResponse"
+              example:
+                access_token: example-access-token
+                token_type: Bearer
+                expires_in: 3600
+        "400":
+          description: Refresh rejected
+          content:
+            application/json:
+              example:
+                error: invalid_client
+
+  /crm/v7/functions/dev_create_update_account/actions/execute:
+    post:
+      tags: [Accounts]
+      summary: Account — Create / Update
+      description: |
+        Upsert Account by `Qaema_Customer_ID`.
+        - If ID not found → **created** (HTTP 201)
+        - If ID exists → **updated** (HTTP 200)
+      operationId: createUpdateAccount
+      parameters:
+        - $ref: "#/components/parameters/authType"
+      security:
+        - ZohoOAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountUpsertRequest"
+            example:
+              Account_Name: TEST Qaimah Account 10
+              Qaema_Customer_ID: TEST-QAEM-90010
+              Unified_CR: "9900990010"
+              VAT_Registration_Number: "39900009900103"
+              Business_Type: "Corporate - شركة / مؤسسة"
+              Company_Industry: Retail
+              Account_Status: Active
+              Registration_Channel: Website
+              Registration_Date: "2026-12-13"
+              Email: test.account10@example.com
+              Phone: "966511099010"
+              Country: Saudi Arabia
+              City: Riyadh
+              Login_Count: 3
+              First_Login: "2026-12-13T10:30:00+03:00"
+              Last_Login: "2026-12-13T11:00:00+03:00"
+              Invoice_Count: 2
+              Journal_Count: 1
+              Product_Count: 4
+              Service_count: 0
+              Inventory_count: 5
+              First_Invoice_Date_Time: "2026-12-10T09:00:00+03:00"
+              Last_Invoice_Date_Time: "2026-12-12T16:00:00+03:00"
+              Last_Journal_Date_Time: "2026-12-11T12:00:00+03:00"
+              Last_Inventory_Date_Time: "2026-12-12T14:00:00+03:00"
+              Last_Product_Date_Time: "2026-12-12T15:00:00+03:00"
+              Last_Service_Date_Time: "2026-12-09T10:00:00+03:00"
+              Last_Product_Added_Name: Notebook
+              Old_Customer_ID: LEGACY-90010
+      responses:
+        "201":
+          description: Account created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountSuccessResponse"
+              example:
+                success: true
+                action: created
+                data:
+                  Account_Name: TEST Qaimah Account 10
+                  Qaema_Customer_ID: TEST-QAEM-90010
+                  Unified_CR: "9900990010"
+                  Business_Type: "Corporate - شركة / مؤسسة"
+                  Login_Count: 3
+        "200":
+          description: Account updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountSuccessResponse"
+              example:
+                success: true
+                action: updated
+                data:
+                  Account_Name: TEST Qaimah Account 10 UPDATED
+                  Qaema_Customer_ID: TEST-QAEM-90010
+                  Login_Count: 12
+        "422":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                success: false
+                error:
+                  code: VALIDATION_ERROR
+                  field: Qaema_Customer_ID
+                  message: External ID is required.
+
+  /crm/v7/functions/dev_create_update_contact/actions/execute:
+    post:
+      tags: [Contacts]
+      summary: Contact — Create / Update
+      description: |
+        Upsert Contact by `Qaema_ID`. Links to Account via `Qaema_Customer_ID`.
+        Account must already exist.
+      operationId: createUpdateContact
+      parameters:
+        - $ref: "#/components/parameters/authType"
+      security:
+        - ZohoOAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContactUpsertRequest"
+            example:
+              Qaema_ID: TEST-QAEM-C-90010
+              Qaema_Customer_ID: TEST-QAEM-90010
+              First_Name: Test
+              Last_Name: Contact 10
+              Email: test.contact10@example.com
+              Phone: "966511099012"
+              Account_Name: TEST Qaimah Account 10
+      responses:
+        "201":
+          description: Contact created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactSuccessResponse"
+        "200":
+          description: Contact updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactSuccessResponse"
+        "422":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+components:
+  securitySchemes:
+    ZohoOAuth:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: "Format: Zoho-oauthtoken {access_token}"
+
+  parameters:
+    authType:
+      name: auth_type
+      in: query
+      required: true
+      schema:
+        type: string
+        enum: [oauth]
+      example: oauth
+
+  schemas:
+    TokenResponse:
+      type: object
+      properties:
+        access_token:
+          type: string
+        token_type:
+          type: string
+        expires_in:
+          type: integer
+
+    AccountUpsertRequest:
+      type: object
+      required:
+        - Account_Name
+        - Qaema_Customer_ID
+      properties:
+        Account_Name:
+          type: string
+        Qaema_Customer_ID:
+          type: string
+          description: External schema ID (upsert key). Stored in CRM as Qaemaa_Account_ID.
+        Unified_CR:
+          type: string
+        VAT_Registration_Number:
+          type: string
+        Business_Type:
+          type: string
+        Company_Industry:
+          type: string
+        Account_Status:
+          type: string
+        Registration_Channel:
+          type: string
+        Registration_Date:
+          type: string
+          format: date
+        Email:
+          type: string
+          format: email
+        Phone:
+          type: string
+        Country:
+          type: string
+        City:
+          type: string
+        Login_Count:
+          type: integer
+        First_Login:
+          type: string
+        Last_Login:
+          type: string
+        Invoice_Count:
+          type: integer
+        Journal_Count:
+          type: integer
+        Product_Count:
+          type: integer
+        Service_count:
+          type: integer
+        Inventory_count:
+          type: integer
+        First_Invoice_Date_Time:
+          type: string
+        Last_Invoice_Date_Time:
+          type: string
+        Last_Journal_Date_Time:
+          type: string
+        Last_Inventory_Date_Time:
+          type: string
+        Last_Product_Date_Time:
+          type: string
+        Last_Service_Date_Time:
+          type: string
+        Last_Product_Added_Name:
+          type: string
+        Old_Customer_ID:
+          type: string
+          description: Accepted in payload/response echo; CRM field not created yet.
+
+    AccountSuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        action:
+          type: string
+          enum: [created, updated]
+        data:
+          $ref: "#/components/schemas/AccountUpsertRequest"
+
+    ContactUpsertRequest:
+      type: object
+      required:
+        - Qaema_ID
+        - Qaema_Customer_ID
+        - Last_Name
+      properties:
+        Qaema_ID:
+          type: string
+        Qaema_Customer_ID:
+          type: string
+        First_Name:
+          type: string
+        Last_Name:
+          type: string
+        Email:
+          type: string
+        Phone:
+          type: string
+        Account_Name:
+          type: string
+
+    ContactSuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        action:
+          type: string
+          enum: [created, updated]
+        data:
+          $ref: "#/components/schemas/ContactUpsertRequest"
+
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            field:
+              type: string
+            message:
+              type: string
