@@ -4,12 +4,14 @@ info:
   description: |
     Integration contract for Qaema → Zoho CRM Sandbox custom function APIs.
 
-    **Environment:** Zoho CRM Sandbox (`sandbox.zohoapis.sa`)  
-    **Auth:** OAuth 2.0 refresh-token flow → `Authorization: Zoho-oauthtoken {access_token}`  
-    **Function prefix (Non-Prod):** `dev_`
-
-    Unique Account key in request JSON: `Qaema_Customer_ID`  
-    Stored / searched in CRM on field API name: `Qaemaa_Account_ID`
+    | Item | Value |
+    | --- | --- |
+    | Environment | Zoho CRM Sandbox — sandbox.zohoapis.sa |
+    | Auth | OAuth 2.0 refresh-token flow |
+    | Authorization header | Zoho-oauthtoken {access_token} |
+    | Function prefix (Non-Prod) | dev_ |
+    | Unique Account key (JSON) | Qaema_Customer_ID |
+    | CRM unique field (API name) | Qaemaa_Account_ID |
   version: 1.0.0
   contact:
     name: Neotek / Waqas (Hallek)

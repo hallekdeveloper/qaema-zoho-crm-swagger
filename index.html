@@ -6,7 +6,49 @@
   <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5.17.14/swagger-ui.css" />
   <style>
     body { margin: 0; background: #fafafa; }
-    .topbar { display: none; }
+    .topbar { display: none !important; }
+    /* Hide OpenAPI file path link under title */
+    .swagger-ui .info hgroup.main a,
+    .swagger-ui .info .title small,
+    .swagger-ui .info a[href$=".yaml"],
+    .swagger-ui .info a[href$=".yml"],
+    .swagger-ui .info a[href$=".json"] {
+      display: none !important;
+    }
+    /* Keep description readable — no overlapping inline chips */
+    .swagger-ui .info .description,
+    .swagger-ui .info .description p,
+    .swagger-ui .info .description li,
+    .swagger-ui .info .description td,
+    .swagger-ui .info .description th {
+      line-height: 1.65 !important;
+      word-break: normal !important;
+      overflow-wrap: anywhere;
+    }
+    .swagger-ui .info .description code {
+      display: inline-block;
+      white-space: nowrap;
+      margin: 2px 0;
+      padding: 2px 6px;
+      vertical-align: baseline;
+    }
+    .swagger-ui .info .description table {
+      border-collapse: collapse;
+      width: 100%;
+      max-width: 720px;
+      margin: 12px 0 4px;
+    }
+    .swagger-ui .info .description th,
+    .swagger-ui .info .description td {
+      border: 1px solid #e5e7eb;
+      padding: 8px 12px;
+      text-align: left;
+      vertical-align: top;
+    }
+    .swagger-ui .info .description th {
+      background: #f3f4f6;
+      width: 34%;
+    }
   </style>
 </head>
 <body>
