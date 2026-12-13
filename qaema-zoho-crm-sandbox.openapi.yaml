@@ -2,17 +2,34 @@ openapi: 3.0.3
 info:
   title: Qaema ↔ Zoho CRM Integration APIs (Sandbox)
   description: |
-    Integration contract for Qaema → Zoho CRM Sandbox custom function APIs.
+    Complete API reference for **Qaema → Zoho CRM Sandbox** custom function APIs.
 
     | Item | Value |
     | --- | --- |
-    | Environment | Zoho CRM Sandbox — sandbox.zohoapis.sa |
-    | Auth | OAuth 2.0 refresh-token flow |
-    | Authorization header | Zoho-oauthtoken {access_token} |
-    | Function prefix (Non-Prod) | dev_ |
-    | Unique Account key (JSON) | Qaema_Customer_ID |
-    | CRM unique field (API name) | Qaemaa_Account_ID |
-  version: 1.0.0
+    | Environment | Zoho CRM Sandbox — `sandbox.zohoapis.sa` |
+    | Auth header | `Zoho-oauthtoken {access_token}` |
+    | Function prefix | `dev_` |
+    | Test tool | **Postman** (live execute) |
+    | This page | **Swagger** — contract + **curl** reference (browser Execute hits Zoho CORS) |
+
+    ### Unique keys
+    | Module | Client JSON key | CRM field |
+    | --- | --- | --- |
+    | Account | `Qaema_Customer_ID` | `Qaemaa_Account_ID` |
+    | Contact | `Qaema_ID` | `Qaema_ID` (link Account via `Qaema_Customer_ID`) |
+    | Subscription / sales-order | `Subscription_ID` | `Subscription_ID` on module `Sales_Orders_Uploading` |
+
+    ### Postman collection (sandbox)
+    Matches **Dev - NEOTEK : sandbox**:
+    - Account Create/Update · GET · DELETE
+    - Contact Create/Update · GET · DELETE
+    - Subscriptions / sales-order Create/Update · GET · DELETE
+
+    ### How to use
+    1. Get token via OAuth (Postman or curl below)
+    2. Call CRM function URLs with `auth_type=oauth` + `Authorization: Zoho-oauthtoken …`
+    3. **Swagger Try it out** in browser will often show *Failed to fetch* (Zoho CORS). Use **Postman** or the **curl** in each operation.
+  version: 2.0.0
   contact:
     name: Neotek / Waqas (Hallek)
 
@@ -24,11 +41,13 @@ servers:
 
 tags:
   - name: OAuth
-    description: Access token generation
+    description: Access token (refresh_token grant)
   - name: Accounts
-    description: Account create / update upsert
+    description: Account Create/Update · Get · Delete
   - name: Contacts
-    description: Contact create / update upsert (planned / existing)
+    description: Contact Create/Update · Get · Delete
+  - name: Subscriptions
+    description: Subscriptions / sales-order Create/Update · Get · Delete (CRM module Sales_Orders_Uploading)
 
 paths:
   /oauth/v2/token:
@@ -36,16 +55,14 @@ paths:
       tags: [OAuth]
       summary: Refresh access token
       description: |
-        Generates a Zoho OAuth access token using refresh_token grant.
+        Generates OAuth access token.
 
-        **Important — Swagger "Execute" from browser will fail with "Failed to fetch" (CORS).**
-        Zoho Accounts (`accounts.zoho.sa`) does not allow browser cross-origin calls from Swagger/Vercel.
-        This is expected. Test this API with **Postman** or **curl** instead (server-side / non-browser).
-
-        Example curl:
-        ```
+        **curl**
+        ```bash
         curl -X POST "https://accounts.zoho.sa/oauth/v2/token?client_id=YOUR_CLIENT_ID&client_secret=YOUR_CLIENT_SECRET&grant_type=refresh_token&refresh_token=YOUR_REFRESH_TOKEN"
         ```
+
+        Swagger browser Execute usually fails (CORS). Use Postman or curl.
       operationId: refreshAccessToken
       servers:
         - url: https://accounts.zoho.sa
@@ -53,24 +70,19 @@ paths:
         - name: client_id
           in: query
           required: true
-          schema:
-            type: string
+          schema: { type: string }
         - name: client_secret
           in: query
           required: true
-          schema:
-            type: string
+          schema: { type: string }
         - name: grant_type
           in: query
           required: true
-          schema:
-            type: string
-            enum: [refresh_token]
+          schema: { type: string, enum: [refresh_token] }
         - name: refresh_token
           in: query
           required: true
-          schema:
-            type: string
+          schema: { type: string }
       responses:
         "200":
           description: Token issued
@@ -86,17 +98,25 @@ paths:
           description: Refresh rejected
           content:
             application/json:
-              example:
-                error: invalid_client
+              example: { error: invalid_client }
 
+  # ───────────────── ACCOUNTS ─────────────────
   /crm/v7/functions/dev_create_update_account/actions/execute:
     post:
       tags: [Accounts]
       summary: Account — Create / Update
       description: |
         Upsert Account by `Qaema_Customer_ID`.
-        - If ID not found → **created** (HTTP 201)
-        - If ID exists → **updated** (HTTP 200)
+        - Not found → **created** (201)
+        - Exists → **updated** (200)
+
+        **curl**
+        ```bash
+        curl -X POST "https://sandbox.zohoapis.sa/crm/v7/functions/dev_create_update_account/actions/execute?auth_type=oauth" \
+          -H "Authorization: Zoho-oauthtoken YOUR_ACCESS_TOKEN" \
+          -H "Content-Type: application/json" \
+          -d "{\"Account_Name\":\"TEST Qaimah Account 03\",\"Qaema_Customer_ID\":\"TEST-QAEM-90001\",\"Unified_CR\":\"9900990001\",\"VAT_Registration_Number\":\"39900009900013\",\"Business_Type\":\"Corporate - شركة / مؤسسة\",\"Company_Industry\":\"Retail\",\"Account_Status\":\"Active\",\"Registration_Channel\":\"Website\",\"Registration_Date\":\"2026-12-13\",\"Email\":\"test.account03@example.com\",\"Phone\":\"966511099001\",\"Country\":\"Saudi Arabia\",\"City\":\"Riyadh\",\"Login_Count\":3,\"Old_Customer_ID\":\"LEGACY-90001\"}"
+        ```
       operationId: createUpdateAccount
       parameters:
         - $ref: "#/components/parameters/authType"
@@ -109,17 +129,17 @@ paths:
             schema:
               $ref: "#/components/schemas/AccountUpsertRequest"
             example:
-              Account_Name: TEST Qaimah Account 10
-              Qaema_Customer_ID: TEST-QAEM-90010
-              Unified_CR: "9900990010"
-              VAT_Registration_Number: "39900009900103"
+              Account_Name: TEST Qaimah Account 03
+              Qaema_Customer_ID: TEST-QAEM-90001
+              Unified_CR: "9900990001"
+              VAT_Registration_Number: "39900009900013"
               Business_Type: "Corporate - شركة / مؤسسة"
               Company_Industry: Retail
               Account_Status: Active
               Registration_Channel: Website
               Registration_Date: "2026-12-13"
-              Email: test.account10@example.com
-              Phone: "966511099010"
+              Email: test.account03@example.com
+              Phone: "966511099001"
               Country: Saudi Arabia
               City: Riyadh
               Login_Count: 3
@@ -137,7 +157,7 @@ paths:
               Last_Product_Date_Time: "2026-12-12T15:00:00+03:00"
               Last_Service_Date_Time: "2026-12-09T10:00:00+03:00"
               Last_Product_Added_Name: Notebook
-              Old_Customer_ID: LEGACY-90010
+              Old_Customer_ID: LEGACY-90001
       responses:
         "201":
           description: Account created
@@ -149,11 +169,8 @@ paths:
                 success: true
                 action: created
                 data:
-                  Account_Name: TEST Qaimah Account 10
-                  Qaema_Customer_ID: TEST-QAEM-90010
-                  Unified_CR: "9900990010"
-                  Business_Type: "Corporate - شركة / مؤسسة"
-                  Login_Count: 3
+                  Account_Name: TEST Qaimah Account 03
+                  Qaema_Customer_ID: TEST-QAEM-90001
         "200":
           description: Account updated
           content:
@@ -164,9 +181,8 @@ paths:
                 success: true
                 action: updated
                 data:
-                  Account_Name: TEST Qaimah Account 10 UPDATED
-                  Qaema_Customer_ID: TEST-QAEM-90010
-                  Login_Count: 12
+                  Account_Name: TEST Qaimah Account 03
+                  Qaema_Customer_ID: TEST-QAEM-90001
         "422":
           description: Validation error
           content:
@@ -180,13 +196,129 @@ paths:
                   field: Qaema_Customer_ID
                   message: External ID is required.
 
+  /crm/v7/functions/dev_get_account/actions/execute:
+    get:
+      tags: [Accounts]
+      summary: Account — Get
+      description: |
+        Fetch Account by query param `Qaema_Customer_ID`.
+        Function argument must be named `Qaema_Customer_ID` (not only crmAPIRequest).
+
+        **curl**
+        ```bash
+        curl -X GET "https://sandbox.zohoapis.sa/crm/v7/functions/dev_get_account/actions/execute?auth_type=oauth&Qaema_Customer_ID=TEST-QAEM-90001" \
+          -H "Authorization: Zoho-oauthtoken YOUR_ACCESS_TOKEN"
+        ```
+      operationId: getAccount
+      parameters:
+        - $ref: "#/components/parameters/authType"
+        - name: Qaema_Customer_ID
+          in: query
+          required: true
+          schema: { type: string }
+          example: TEST-QAEM-90001
+      security:
+        - ZohoOAuth: []
+      responses:
+        "200":
+          description: Retrieved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountGetResponse"
+              example:
+                success: true
+                action: retrieved
+                data:
+                  Account_Name: TEST Qaimah Account 03
+                  Qaema_Customer_ID: TEST-QAEM-90001
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                success: false
+                error:
+                  code: NOT_FOUND
+                  field: Qaema_Customer_ID
+                  message: No record matches the supplied ID.
+        "422":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /crm/v7/functions/dev_delete_account/actions/execute:
+    post:
+      tags: [Accounts]
+      summary: Account — Delete
+      description: |
+        Delete Account by body `Qaema_Customer_ID`. Method is **POST** (Zoho function execute).
+
+        **curl**
+        ```bash
+        curl -X POST "https://sandbox.zohoapis.sa/crm/v7/functions/dev_delete_account/actions/execute?auth_type=oauth" \
+          -H "Authorization: Zoho-oauthtoken YOUR_ACCESS_TOKEN" \
+          -H "Content-Type: application/json" \
+          -d "{\"Qaema_Customer_ID\":\"TEST-QAEM-90001\"}"
+        ```
+      operationId: deleteAccount
+      parameters:
+        - $ref: "#/components/parameters/authType"
+      security:
+        - ZohoOAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountDeleteRequest"
+            example:
+              Qaema_Customer_ID: TEST-QAEM-90001
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDeleteResponse"
+              example:
+                success: true
+                action: deleted
+                data:
+                  Qaema_Customer_ID: TEST-QAEM-90001
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ───────────────── CONTACTS ─────────────────
   /crm/v7/functions/dev_create_update_contact/actions/execute:
     post:
       tags: [Contacts]
       summary: Contact — Create / Update
       description: |
-        Upsert Contact by `Qaema_ID`. Links to Account via `Qaema_Customer_ID`.
-        Account must already exist.
+        Upsert Contact by `Qaema_ID`. Links to Account via `Qaema_Customer_ID` (Account must exist).
+        One Account can have many Contacts (each with its own `Qaema_ID`).
+
+        **curl**
+        ```bash
+        curl -X POST "https://sandbox.zohoapis.sa/crm/v7/functions/dev_create_update_contact/actions/execute?auth_type=oauth" \
+          -H "Authorization: Zoho-oauthtoken YOUR_ACCESS_TOKEN" \
+          -H "Content-Type: application/json" \
+          -d "{\"First_Name\":\"Sara\",\"Last_Name\":\"Ahmed\",\"Email\":\"sara.ahmed@example.com\",\"Phone\":\"966511099002\",\"Account_Name\":\"TEST Qaimah Account 03\",\"Qaema_Customer_ID\":\"TEST-QAEM-90001\",\"Qaema_ID\":\"TEST-QAEM-C-90002\"}"
+        ```
       operationId: createUpdateContact
       parameters:
         - $ref: "#/components/parameters/authType"
@@ -199,13 +331,13 @@ paths:
             schema:
               $ref: "#/components/schemas/ContactUpsertRequest"
             example:
-              Qaema_ID: TEST-QAEM-C-90010
-              Qaema_Customer_ID: TEST-QAEM-90010
-              First_Name: Test
-              Last_Name: Contact 10
-              Email: test.contact10@example.com
-              Phone: "966511099012"
-              Account_Name: TEST Qaimah Account 10
+              First_Name: Sara
+              Last_Name: Ahmed
+              Email: sara.ahmed@example.com
+              Phone: "966511099002"
+              Account_Name: TEST Qaimah Account 03
+              Qaema_Customer_ID: TEST-QAEM-90001
+              Qaema_ID: TEST-QAEM-C-90002
       responses:
         "201":
           description: Contact created
@@ -213,12 +345,307 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ContactSuccessResponse"
+              example:
+                success: true
+                action: created
+                data:
+                  First_Name: Sara
+                  Last_Name: Ahmed
+                  Qaema_Customer_ID: TEST-QAEM-90001
+                  Qaema_ID: TEST-QAEM-C-90002
         "200":
           description: Contact updated
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ContactSuccessResponse"
+        "422":
+          description: Validation / account not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /crm/v7/functions/dev_get_contact/actions/execute:
+    get:
+      tags: [Contacts]
+      summary: Contact — Get
+      description: |
+        Fetch Contact by query param `Qaema_ID`.
+        Function argument must be named `Qaema_ID`.
+
+        **curl**
+        ```bash
+        curl -X GET "https://sandbox.zohoapis.sa/crm/v7/functions/dev_get_contact/actions/execute?auth_type=oauth&Qaema_ID=TEST-QAEM-C-90002" \
+          -H "Authorization: Zoho-oauthtoken YOUR_ACCESS_TOKEN"
+        ```
+      operationId: getContact
+      parameters:
+        - $ref: "#/components/parameters/authType"
+        - name: Qaema_ID
+          in: query
+          required: true
+          schema: { type: string }
+          example: TEST-QAEM-C-90002
+      security:
+        - ZohoOAuth: []
+      responses:
+        "200":
+          description: Retrieved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactGetResponse"
+              example:
+                success: true
+                action: retrieved
+                data:
+                  First_Name: Sara
+                  Last_Name: Ahmed
+                  Qaema_ID: TEST-QAEM-C-90002
+                  Qaema_Customer_ID: TEST-QAEM-90001
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /crm/v7/functions/dev_delete_contact/actions/execute:
+    post:
+      tags: [Contacts]
+      summary: Contact — Delete
+      description: |
+        Delete Contact by body `Qaema_ID`. Method is **POST**.
+
+        **curl**
+        ```bash
+        curl -X POST "https://sandbox.zohoapis.sa/crm/v7/functions/dev_delete_contact/actions/execute?auth_type=oauth" \
+          -H "Authorization: Zoho-oauthtoken YOUR_ACCESS_TOKEN" \
+          -H "Content-Type: application/json" \
+          -d "{\"Qaema_ID\":\"TEST-QAEM-C-90002\"}"
+        ```
+      operationId: deleteContact
+      parameters:
+        - $ref: "#/components/parameters/authType"
+      security:
+        - ZohoOAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContactDeleteRequest"
+            example:
+              Qaema_ID: TEST-QAEM-C-90002
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactDeleteResponse"
+              example:
+                success: true
+                action: deleted
+                data:
+                  Qaema_ID: TEST-QAEM-C-90002
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ───────────────── SUBSCRIPTIONS ─────────────────
+  /crm/v7/functions/dev_create_update_subscription/actions/execute:
+    post:
+      tags: [Subscriptions]
+      summary: Subscriptions / sales-order — Create / Update
+      description: |
+        Upsert Subscription by `Subscription_ID` on CRM module **Sales_Orders_Uploading**.
+
+        **curl**
+        ```bash
+        curl -X POST "https://sandbox.zohoapis.sa/crm/v7/functions/dev_create_update_subscription/actions/execute?auth_type=oauth" \
+          -H "Authorization: Zoho-oauthtoken YOUR_ACCESS_TOKEN" \
+          -H "Content-Type: application/json" \
+          -d "{\"Payment_Status\":\"Paid\",\"Product_Tier\":\"Standard\",\"Subscription_Creation_Channel\":\"Website\",\"Subscription_Status\":\"Active\",\"Payment_Frequency\":\"Monthly\",\"Offer_Name\":\"Winter offer\",\"Sales_Agent_Arabic_Name\":\"سارة\",\"Sales_Agent_English_Name\":\"Sara\",\"Subscription_Update_Date\":\"2026-12-09T10:30:00+03:00\",\"Refunded_Amount\":0.0,\"Sales_Agent_Code\":\"AG-02\",\"Sales_Agent_Email\":\"agent@example.com\",\"Subscription_ID\":\"TEST-SUB-90002\",\"Promo_Code\":\"WINTER\",\"Subscription_Create_Date\":\"2026-12-09T10:30:00+03:00\",\"Quotation_ID\":\"QT-02\",\"Payment_Time\":\"2026-12-09T10:30:00+03:00\",\"Actual_Paid_Amount\":149.5,\"Subscription_Price\":149.5,\"Customer_CR\":\"9900990002\",\"Agent_Channel\":\"Direct\",\"Credit_Amount\":0.0,\"Old_Subscription_ID\":\"LEGACY-SUB-02\"}"
+        ```
+      operationId: createUpdateSubscription
+      parameters:
+        - $ref: "#/components/parameters/authType"
+      security:
+        - ZohoOAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubscriptionUpsertRequest"
+            example:
+              Payment_Status: Paid
+              Product_Tier: Standard
+              Subscription_Creation_Channel: Website
+              Subscription_Status: Active
+              Payment_Frequency: Monthly
+              Offer_Name: Winter offer
+              Sales_Agent_Arabic_Name: سارة
+              Sales_Agent_English_Name: Sara
+              Subscription_Update_Date: "2026-12-09T10:30:00+03:00"
+              Refunded_Amount: 0.0
+              Sales_Agent_Code: AG-02
+              Sales_Agent_Email: agent@example.com
+              Subscription_ID: TEST-SUB-90002
+              Promo_Code: WINTER
+              Subscription_Create_Date: "2026-12-09T10:30:00+03:00"
+              Quotation_ID: QT-02
+              Payment_Time: "2026-12-09T10:30:00+03:00"
+              Actual_Paid_Amount: 149.5
+              Subscription_Price: 149.5
+              Customer_CR: "9900990002"
+              Agent_Channel: Direct
+              Credit_Amount: 0.0
+              Old_Subscription_ID: LEGACY-SUB-02
+      responses:
+        "201":
+          description: Subscription created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubscriptionSuccessResponse"
+              example:
+                success: true
+                action: created
+                data:
+                  Subscription_ID: TEST-SUB-90002
+                  Subscription_Status: Active
+        "200":
+          description: Subscription updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubscriptionSuccessResponse"
+        "422":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                success: false
+                error:
+                  code: VALIDATION_ERROR
+                  field: Subscription_ID
+                  message: External ID is required.
+
+  /crm/v7/functions/dev_get_subscription/actions/execute:
+    get:
+      tags: [Subscriptions]
+      summary: Subscriptions / sales-order — Get
+      description: |
+        Fetch by query param `Subscription_ID`.
+        Function argument must be named `Subscription_ID`.
+
+        **curl**
+        ```bash
+        curl -X GET "https://sandbox.zohoapis.sa/crm/v7/functions/dev_get_subscription/actions/execute?auth_type=oauth&Subscription_ID=TEST-SUB-90002" \
+          -H "Authorization: Zoho-oauthtoken YOUR_ACCESS_TOKEN"
+        ```
+      operationId: getSubscription
+      parameters:
+        - $ref: "#/components/parameters/authType"
+        - name: Subscription_ID
+          in: query
+          required: true
+          schema: { type: string }
+          example: TEST-SUB-90002
+      security:
+        - ZohoOAuth: []
+      responses:
+        "200":
+          description: Retrieved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubscriptionGetResponse"
+              example:
+                success: true
+                action: retrieved
+                data:
+                  Subscription_ID: TEST-SUB-90002
+                  Payment_Status: Paid
+                  Subscription_Status: Active
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /crm/v7/functions/dev_delete_subscription/actions/execute:
+    post:
+      tags: [Subscriptions]
+      summary: Subscriptions / sales-order — Delete
+      description: |
+        Delete by body `Subscription_ID`. Method is **POST**.
+
+        **curl**
+        ```bash
+        curl -X POST "https://sandbox.zohoapis.sa/crm/v7/functions/dev_delete_subscription/actions/execute?auth_type=oauth" \
+          -H "Authorization: Zoho-oauthtoken YOUR_ACCESS_TOKEN" \
+          -H "Content-Type: application/json" \
+          -d "{\"Subscription_ID\":\"TEST-SUB-90002\"}"
+        ```
+      operationId: deleteSubscription
+      parameters:
+        - $ref: "#/components/parameters/authType"
+      security:
+        - ZohoOAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubscriptionDeleteRequest"
+            example:
+              Subscription_ID: TEST-SUB-90002
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubscriptionDeleteResponse"
+              example:
+                success: true
+                action: deleted
+                data:
+                  Subscription_ID: TEST-SUB-90002
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "422":
           description: Validation error
           content:
@@ -248,139 +675,195 @@ components:
     TokenResponse:
       type: object
       properties:
-        access_token:
-          type: string
-        token_type:
-          type: string
-        expires_in:
-          type: integer
-
-    AccountUpsertRequest:
-      type: object
-      required:
-        - Account_Name
-        - Qaema_Customer_ID
-      properties:
-        Account_Name:
-          type: string
-        Qaema_Customer_ID:
-          type: string
-          description: External schema ID (upsert key). Stored in CRM as Qaemaa_Account_ID.
-        Unified_CR:
-          type: string
-        VAT_Registration_Number:
-          type: string
-        Business_Type:
-          type: string
-        Company_Industry:
-          type: string
-        Account_Status:
-          type: string
-        Registration_Channel:
-          type: string
-        Registration_Date:
-          type: string
-          format: date
-        Email:
-          type: string
-          format: email
-        Phone:
-          type: string
-        Country:
-          type: string
-        City:
-          type: string
-        Login_Count:
-          type: integer
-        First_Login:
-          type: string
-        Last_Login:
-          type: string
-        Invoice_Count:
-          type: integer
-        Journal_Count:
-          type: integer
-        Product_Count:
-          type: integer
-        Service_count:
-          type: integer
-        Inventory_count:
-          type: integer
-        First_Invoice_Date_Time:
-          type: string
-        Last_Invoice_Date_Time:
-          type: string
-        Last_Journal_Date_Time:
-          type: string
-        Last_Inventory_Date_Time:
-          type: string
-        Last_Product_Date_Time:
-          type: string
-        Last_Service_Date_Time:
-          type: string
-        Last_Product_Added_Name:
-          type: string
-        Old_Customer_ID:
-          type: string
-          description: Accepted in payload/response echo; CRM field not created yet.
-
-    AccountSuccessResponse:
-      type: object
-      properties:
-        success:
-          type: boolean
-          example: true
-        action:
-          type: string
-          enum: [created, updated]
-        data:
-          $ref: "#/components/schemas/AccountUpsertRequest"
-
-    ContactUpsertRequest:
-      type: object
-      required:
-        - Qaema_ID
-        - Qaema_Customer_ID
-        - Last_Name
-      properties:
-        Qaema_ID:
-          type: string
-        Qaema_Customer_ID:
-          type: string
-        First_Name:
-          type: string
-        Last_Name:
-          type: string
-        Email:
-          type: string
-        Phone:
-          type: string
-        Account_Name:
-          type: string
-
-    ContactSuccessResponse:
-      type: object
-      properties:
-        success:
-          type: boolean
-        action:
-          type: string
-          enum: [created, updated]
-        data:
-          $ref: "#/components/schemas/ContactUpsertRequest"
+        access_token: { type: string }
+        token_type: { type: string }
+        expires_in: { type: integer }
 
     ErrorResponse:
       type: object
       properties:
-        success:
-          type: boolean
-          example: false
+        success: { type: boolean, example: false }
         error:
           type: object
           properties:
-            code:
-              type: string
-            field:
-              type: string
-            message:
-              type: string
+            code: { type: string }
+            field: { type: string }
+            message: { type: string }
+
+    AccountUpsertRequest:
+      type: object
+      required: [Account_Name, Qaema_Customer_ID]
+      properties:
+        Account_Name: { type: string }
+        Qaema_Customer_ID:
+          type: string
+          description: Upsert key. CRM stores as Qaemaa_Account_ID.
+        Unified_CR: { type: string }
+        VAT_Registration_Number: { type: string }
+        Business_Type: { type: string }
+        Company_Industry: { type: string }
+        Account_Status: { type: string }
+        Registration_Channel: { type: string }
+        Registration_Date: { type: string }
+        Email: { type: string }
+        Phone: { type: string }
+        Country: { type: string }
+        City: { type: string }
+        Login_Count: { type: integer }
+        First_Login: { type: string }
+        Last_Login: { type: string }
+        Invoice_Count: { type: integer }
+        Journal_Count: { type: integer }
+        Product_Count: { type: integer }
+        Service_count: { type: integer }
+        Inventory_count: { type: integer }
+        First_Invoice_Date_Time: { type: string }
+        Last_Invoice_Date_Time: { type: string }
+        Last_Journal_Date_Time: { type: string }
+        Last_Inventory_Date_Time: { type: string }
+        Last_Product_Date_Time: { type: string }
+        Last_Service_Date_Time: { type: string }
+        Last_Product_Added_Name: { type: string }
+        Old_Customer_ID: { type: string }
+
+    AccountSuccessResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        action: { type: string, enum: [created, updated] }
+        data:
+          $ref: "#/components/schemas/AccountUpsertRequest"
+
+    AccountGetResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        action: { type: string, enum: [retrieved] }
+        data:
+          $ref: "#/components/schemas/AccountUpsertRequest"
+
+    AccountDeleteRequest:
+      type: object
+      required: [Qaema_Customer_ID]
+      properties:
+        Qaema_Customer_ID: { type: string }
+
+    AccountDeleteResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        action: { type: string, enum: [deleted] }
+        data:
+          type: object
+          properties:
+            Qaema_Customer_ID: { type: string }
+
+    ContactUpsertRequest:
+      type: object
+      required: [Qaema_ID, Qaema_Customer_ID, Last_Name]
+      properties:
+        Qaema_ID:
+          type: string
+          description: Contact unique key
+        Qaema_Customer_ID:
+          type: string
+          description: Links to Account
+        First_Name: { type: string }
+        Last_Name: { type: string }
+        Email: { type: string }
+        Phone: { type: string }
+        Account_Name: { type: string }
+
+    ContactSuccessResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        action: { type: string, enum: [created, updated] }
+        data:
+          $ref: "#/components/schemas/ContactUpsertRequest"
+
+    ContactGetResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        action: { type: string, enum: [retrieved] }
+        data:
+          $ref: "#/components/schemas/ContactUpsertRequest"
+
+    ContactDeleteRequest:
+      type: object
+      required: [Qaema_ID]
+      properties:
+        Qaema_ID: { type: string }
+
+    ContactDeleteResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        action: { type: string, enum: [deleted] }
+        data:
+          type: object
+          properties:
+            Qaema_ID: { type: string }
+
+    SubscriptionUpsertRequest:
+      type: object
+      required: [Subscription_ID]
+      properties:
+        Subscription_ID:
+          type: string
+          description: Upsert key on Sales_Orders_Uploading
+        Payment_Status: { type: string }
+        Product_Tier: { type: string }
+        Subscription_Creation_Channel: { type: string }
+        Subscription_Status: { type: string }
+        Payment_Frequency: { type: string }
+        Offer_Name: { type: string }
+        Sales_Agent_Arabic_Name: { type: string }
+        Sales_Agent_English_Name: { type: string }
+        Subscription_Update_Date: { type: string }
+        Refunded_Amount: { type: number, format: double }
+        Sales_Agent_Code: { type: string }
+        Sales_Agent_Email: { type: string }
+        Promo_Code: { type: string }
+        Subscription_Create_Date: { type: string }
+        Quotation_ID: { type: string }
+        Payment_Time: { type: string }
+        Actual_Paid_Amount: { type: number, format: double }
+        Subscription_Price: { type: number, format: double }
+        Customer_CR: { type: string }
+        Agent_Channel: { type: string }
+        Credit_Amount: { type: number, format: double }
+        Old_Subscription_ID: { type: string }
+
+    SubscriptionSuccessResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        action: { type: string, enum: [created, updated] }
+        data:
+          $ref: "#/components/schemas/SubscriptionUpsertRequest"
+
+    SubscriptionGetResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        action: { type: string, enum: [retrieved] }
+        data:
+          $ref: "#/components/schemas/SubscriptionUpsertRequest"
+
+    SubscriptionDeleteRequest:
+      type: object
+      required: [Subscription_ID]
+      properties:
+        Subscription_ID: { type: string }
+
+    SubscriptionDeleteResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        action: { type: string, enum: [deleted] }
+        data:
+          type: object
+          properties:
+            Subscription_ID: { type: string }
