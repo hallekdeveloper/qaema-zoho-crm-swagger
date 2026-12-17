@@ -19,10 +19,20 @@ info:
     | Contact | `Qaema_ID` | Link Account via `Qaema_Customer_ID` (same subscriber value as Account) |
     | Subscription / sales-order | `Qaema_ID` **or** `Subscription_ID` | Module `Sales_Orders_Uploading`. Subscriber link = `Qaema_ID` (same value as Account `Qaema_Customer_ID`). Row key for create = `Subscription_ID`. |
 
-    ### Partial updates (v2.1)
+    ### Partial updates (v2.2)
     - **Account:** `Account_Name` required on **create only**. Update with `Qaema_Customer_ID` + only fields being changed.
     - **Contact:** Target by `Qaema_ID`. `Last_Name` required on **create only**. Update without resending unchanged `Last_Name`.
     - **Subscription:** Update / GET by `Qaema_ID` alone (no `Subscription_ID` required). Create still needs `Subscription_ID`. Success responses include `Qaema_ID`.
+
+    ### Omitted vs JSON null (Account & Contact upsert)
+    | In JSON body | Behaviour |
+    | --- | --- |
+    | Field **omitted** | Leave CRM value unchanged |
+    | Field = JSON **`null`** | Clear the field |
+    | Field = value | Set / update |
+
+    Use real JSON **`null`** — not `""`, not an empty string, and not the text `"null"`.  
+    If a field cannot be cleared (e.g. `Account_Name`, `Last_Name`, `Qaema_Customer_ID`), the API returns **422** `VALIDATION_ERROR` with message `Field cannot be cleared.` (not 200).
 
     ### Postman collection (sandbox)
     Matches **Dev - NEOTEK : sandbox**:
@@ -34,7 +44,7 @@ info:
     1. Get token via OAuth (Postman or curl below)
     2. Call CRM function URLs with `auth_type=oauth` + `Authorization: Zoho-oauthtoken …`
     3. **Swagger Try it out** in browser will often show *Failed to fetch* (Zoho CORS). Use **Postman** or the **curl** in each operation.
-  version: 2.1.0
+  version: 2.2.0
   contact:
     name: Neotek / Waqas (Hallek)
 
@@ -113,19 +123,13 @@ paths:
       description: |
         Upsert Account by `Qaema_Customer_ID`.
         - Not found → **created** (201) — `Account_Name` **required**
-        - Exists → **updated** (200) — send only fields to change (e.g. metrics). `Account_Name` **not** required.
+        - Exists → **updated** (200) — send only fields to change. `Account_Name` **not** required.
+        - Field **omitted** → unchanged · Field = JSON **`null`** → cleared · Field = value → set
+        - Use JSON **`null`** only (not `""` / empty string / `"null"` text). `Account_Name: null` → **422** cannot clear.
 
-        **Partial update example**
+        **Clear field example**
         ```json
-        {"Qaema_Customer_ID":"qaema-contract-20261216094130-01e1-acct","Invoice_Count":7}
-        ```
-
-        **curl (partial update)**
-        ```bash
-        curl -X POST "https://sandbox.zohoapis.sa/crm/v7/functions/dev_create_update_account/actions/execute?auth_type=oauth" \
-          -H "Authorization: Zoho-oauthtoken YOUR_ACCESS_TOKEN" \
-          -H "Content-Type: application/json" \
-          -d "{\"Qaema_Customer_ID\":\"qaema-contract-20261216094130-01e1-acct\",\"Invoice_Count\":7}"
+        {"Qaema_Customer_ID":"manual-004-381645","Last_Product_Added_Name":null}
         ```
       operationId: createUpdateAccount
       parameters:
@@ -139,6 +143,11 @@ paths:
             schema:
               $ref: "#/components/schemas/AccountUpsertRequest"
             examples:
+              clearField:
+                summary: Clear field with JSON null
+                value:
+                  Qaema_Customer_ID: manual-004-381645
+                  Last_Product_Added_Name: null
               partialUpdate:
                 summary: Partial update (metrics only)
                 value:
@@ -166,7 +175,7 @@ paths:
                   Account_Name: TEST Qaimah Account 03
                   Qaema_Customer_ID: TEST-QAEM-90001
         "200":
-          description: Account updated (partial OK)
+          description: Account updated (partial / clear OK)
           content:
             application/json:
               schema:
@@ -175,21 +184,29 @@ paths:
                 success: true
                 action: updated
                 data:
-                  Qaema_Customer_ID: qaema-contract-20261216094130-01e1-acct
-                  Account_Name: Qaema Contract 01e1
-                  Invoice_Count: 7
+                  Qaema_Customer_ID: manual-004-381645
+                  Last_Product_Added_Name: null
         "422":
-          description: Validation error
+          description: Validation error (missing ID, or field cannot be cleared)
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-              example:
-                success: false
-                error:
-                  code: VALIDATION_ERROR
-                  field: Qaema_Customer_ID
-                  message: External ID is required.
+              examples:
+                missingId:
+                  value:
+                    success: false
+                    error:
+                      code: VALIDATION_ERROR
+                      field: Qaema_Customer_ID
+                      message: External ID is required.
+                cannotClear:
+                  value:
+                    success: false
+                    error:
+                      code: VALIDATION_ERROR
+                      field: Account_Name
+                      message: Field cannot be cleared.
 
   /crm/v7/functions/dev_get_account/actions/execute:
     get:
@@ -305,14 +322,17 @@ paths:
       summary: Contact — Create / Update
       description: |
         Upsert Contact by **`Qaema_ID`** (Contact unique key).  
-        Links to Account via `Qaema_Customer_ID` (must match Account subscriber ID).  
-        One Account can have many Contacts — always target the Contact by its own `Qaema_ID` (not by Account ID alone).  
-        `Last_Name` required on **create only**. Update may send only changed fields (e.g. Email).
+        Links to Account via `Qaema_Customer_ID`.  
+        `Last_Name` required on **create only**.  
+        Field **omitted** → unchanged · Field = JSON **`null`** → cleared · Field = value → set.  
+        Use JSON **`null`** only (not `""` / empty string / `"null"` text).  
+        `Last_Name: null` or `Qaema_Customer_ID: null` → **422** cannot clear.
 
-        **Partial update example**
+        **Clear Phone example**
         ```json
-        {"Qaema_ID":"qaema-contract-20261216094130-01e1-contact","Qaema_Customer_ID":"qaema-contract-20261216094130-01e1-acct","Email":"worker-shape@example.test"}
+        {"Qaema_ID":"qaema-contract-20261216094130-01e1-contact","Phone":null}
         ```
+        (Omit `Email` to leave Email unchanged.)
       operationId: createUpdateContact
       parameters:
         - $ref: "#/components/parameters/authType"
@@ -325,6 +345,11 @@ paths:
             schema:
               $ref: "#/components/schemas/ContactUpsertRequest"
             examples:
+              clearPhone:
+                summary: Clear Phone with JSON null (Email omitted = unchanged)
+                value:
+                  Qaema_ID: qaema-contract-20261216094130-01e1-contact
+                  Phone: null
               partialUpdate:
                 summary: Partial update (no Last_Name)
                 value:
@@ -355,7 +380,7 @@ paths:
                   Qaema_Customer_ID: TEST-QAEM-90001
                   Qaema_ID: TEST-QAEM-C-90002
         "200":
-          description: Contact updated (partial OK)
+          description: Contact updated (partial / clear OK)
           content:
             application/json:
               schema:
@@ -365,16 +390,19 @@ paths:
                 action: updated
                 data:
                   Qaema_ID: qaema-contract-20261216094130-01e1-contact
-                  Qaema_Customer_ID: qaema-contract-20261216094130-01e1-acct
-                  Last_Name: Contract
-                  Email: worker-shape@example.test
-                  Account_Name: Qaema Contract 01e1
+                  Phone: null
         "422":
-          description: Validation / account not found
+          description: Validation / account not found / field cannot be cleared
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+              example:
+                success: false
+                error:
+                  code: VALIDATION_ERROR
+                  field: Last_Name
+                  message: Field cannot be cleared.
 
   /crm/v7/functions/dev_get_contact/actions/execute:
     get:
@@ -718,37 +746,41 @@ components:
       properties:
         Account_Name:
           type: string
-          description: Required on create only. Optional on update.
+          nullable: true
+          description: Required on create only. Optional on update. JSON null on update → 422 cannot clear.
         Qaema_Customer_ID:
           type: string
           description: Upsert key. CRM stores as Qaemaa_Account_ID.
-        Unified_CR: { type: string }
-        VAT_Registration_Number: { type: string }
-        Business_Type: { type: string }
-        Company_Industry: { type: string }
-        Account_Status: { type: string }
-        Registration_Channel: { type: string }
-        Registration_Date: { type: string }
-        Email: { type: string }
-        Phone: { type: string }
-        Country: { type: string }
-        City: { type: string }
-        Login_Count: { type: integer }
-        First_Login: { type: string }
-        Last_Login: { type: string }
-        Invoice_Count: { type: integer }
-        Journal_Count: { type: integer }
-        Product_Count: { type: integer }
-        Service_count: { type: integer }
-        Inventory_count: { type: integer }
-        First_Invoice_Date_Time: { type: string }
-        Last_Invoice_Date_Time: { type: string }
-        Last_Journal_Date_Time: { type: string }
-        Last_Inventory_Date_Time: { type: string }
-        Last_Product_Date_Time: { type: string }
-        Last_Service_Date_Time: { type: string }
-        Last_Product_Added_Name: { type: string }
-        Old_Customer_ID: { type: string }
+        Unified_CR: { type: string, nullable: true, description: "Omit=unchanged · null=clear · value=set" }
+        VAT_Registration_Number: { type: string, nullable: true }
+        Business_Type: { type: string, nullable: true }
+        Company_Industry: { type: string, nullable: true }
+        Account_Status: { type: string, nullable: true }
+        Registration_Channel: { type: string, nullable: true }
+        Registration_Date: { type: string, nullable: true }
+        Email: { type: string, nullable: true, description: "Omit=unchanged · JSON null=clear" }
+        Phone: { type: string, nullable: true, description: "Omit=unchanged · JSON null=clear" }
+        Country: { type: string, nullable: true }
+        City: { type: string, nullable: true }
+        Login_Count: { type: integer, nullable: true }
+        First_Login: { type: string, nullable: true }
+        Last_Login: { type: string, nullable: true }
+        Invoice_Count: { type: integer, nullable: true }
+        Journal_Count: { type: integer, nullable: true }
+        Product_Count: { type: integer, nullable: true }
+        Service_count: { type: integer, nullable: true }
+        Inventory_count: { type: integer, nullable: true }
+        First_Invoice_Date_Time: { type: string, nullable: true }
+        Last_Invoice_Date_Time: { type: string, nullable: true }
+        Last_Journal_Date_Time: { type: string, nullable: true }
+        Last_Inventory_Date_Time: { type: string, nullable: true }
+        Last_Product_Date_Time: { type: string, nullable: true }
+        Last_Service_Date_Time: { type: string, nullable: true }
+        Last_Product_Added_Name:
+          type: string
+          nullable: true
+          description: Omit=unchanged · JSON null=clear
+        Old_Customer_ID: { type: string, nullable: true }
 
     AccountSuccessResponse:
       type: object
@@ -791,13 +823,15 @@ components:
           description: Contact unique key (always required to target the Contact)
         Qaema_Customer_ID:
           type: string
-          description: Links to Account. Required on create; optional on update if already linked.
-        First_Name: { type: string }
+          nullable: true
+          description: Links to Account. Required on create; optional on update if already linked. JSON null → 422 cannot clear.
+        First_Name: { type: string, nullable: true, description: "Omit=unchanged · JSON null=clear" }
         Last_Name:
           type: string
-          description: Required on create only. Optional on update.
-        Email: { type: string }
-        Phone: { type: string }
+          nullable: true
+          description: Required on create only. Optional on update. JSON null on update → 422 cannot clear.
+        Email: { type: string, nullable: true, description: "Omit=unchanged · JSON null=clear" }
+        Phone: { type: string, nullable: true, description: "Omit=unchanged · JSON null=clear" }
         Account_Name: { type: string }
 
     ContactSuccessResponse:
