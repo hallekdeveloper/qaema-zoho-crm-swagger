@@ -13,11 +13,16 @@ info:
     | This page | **Swagger** — contract + **curl** reference (browser Execute hits Zoho CORS) |
 
     ### Unique keys
-    | Module | Client JSON key | CRM field |
+    | Module | Client JSON / query key | Notes |
     | --- | --- | --- |
-    | Account | `Qaema_Customer_ID` | `Qaemaa_Account_ID` |
-    | Contact | `Qaema_ID` | `Qaema_ID` (link Account via `Qaema_Customer_ID`) |
-    | Subscription / sales-order | `Subscription_ID` | `Subscription_ID` on module `Sales_Orders_Uploading` |
+    | Account | `Qaema_Customer_ID` | CRM stores as `Qaemaa_Account_ID` |
+    | Contact | `Qaema_ID` | Link Account via `Qaema_Customer_ID` (same subscriber value as Account) |
+    | Subscription / sales-order | `Qaema_ID` **or** `Subscription_ID` | Module `Sales_Orders_Uploading`. Subscriber link = `Qaema_ID` (same value as Account `Qaema_Customer_ID`). Row key for create = `Subscription_ID`. |
+
+    ### Partial updates (v2.1)
+    - **Account:** `Account_Name` required on **create only**. Update with `Qaema_Customer_ID` + only fields being changed.
+    - **Contact:** Target by `Qaema_ID`. `Last_Name` required on **create only**. Update without resending unchanged `Last_Name`.
+    - **Subscription:** Update / GET by `Qaema_ID` alone (no `Subscription_ID` required). Create still needs `Subscription_ID`. Success responses include `Qaema_ID`.
 
     ### Postman collection (sandbox)
     Matches **Dev - NEOTEK : sandbox**:
@@ -29,7 +34,7 @@ info:
     1. Get token via OAuth (Postman or curl below)
     2. Call CRM function URLs with `auth_type=oauth` + `Authorization: Zoho-oauthtoken …`
     3. **Swagger Try it out** in browser will often show *Failed to fetch* (Zoho CORS). Use **Postman** or the **curl** in each operation.
-  version: 2.0.0
+  version: 2.1.0
   contact:
     name: Neotek / Waqas (Hallek)
 
@@ -107,15 +112,20 @@ paths:
       summary: Account — Create / Update
       description: |
         Upsert Account by `Qaema_Customer_ID`.
-        - Not found → **created** (201)
-        - Exists → **updated** (200)
+        - Not found → **created** (201) — `Account_Name` **required**
+        - Exists → **updated** (200) — send only fields to change (e.g. metrics). `Account_Name` **not** required.
 
-        **curl**
+        **Partial update example**
+        ```json
+        {"Qaema_Customer_ID":"qaema-contract-20261216094130-01e1-acct","Invoice_Count":7}
+        ```
+
+        **curl (partial update)**
         ```bash
         curl -X POST "https://sandbox.zohoapis.sa/crm/v7/functions/dev_create_update_account/actions/execute?auth_type=oauth" \
           -H "Authorization: Zoho-oauthtoken YOUR_ACCESS_TOKEN" \
           -H "Content-Type: application/json" \
-          -d "{\"Account_Name\":\"TEST Qaimah Account 03\",\"Qaema_Customer_ID\":\"TEST-QAEM-90001\",\"Unified_CR\":\"9900990001\",\"VAT_Registration_Number\":\"39900009900013\",\"Business_Type\":\"Corporate - شركة / مؤسسة\",\"Company_Industry\":\"Retail\",\"Account_Status\":\"Active\",\"Registration_Channel\":\"Website\",\"Registration_Date\":\"2026-12-13\",\"Email\":\"test.account03@example.com\",\"Phone\":\"966511099001\",\"Country\":\"Saudi Arabia\",\"City\":\"Riyadh\",\"Login_Count\":3,\"Old_Customer_ID\":\"LEGACY-90001\"}"
+          -d "{\"Qaema_Customer_ID\":\"qaema-contract-20261216094130-01e1-acct\",\"Invoice_Count\":7}"
         ```
       operationId: createUpdateAccount
       parameters:
@@ -128,36 +138,20 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/AccountUpsertRequest"
-            example:
-              Account_Name: TEST Qaimah Account 03
-              Qaema_Customer_ID: TEST-QAEM-90001
-              Unified_CR: "9900990001"
-              VAT_Registration_Number: "39900009900013"
-              Business_Type: "Corporate - شركة / مؤسسة"
-              Company_Industry: Retail
-              Account_Status: Active
-              Registration_Channel: Website
-              Registration_Date: "2026-12-13"
-              Email: test.account03@example.com
-              Phone: "966511099001"
-              Country: Saudi Arabia
-              City: Riyadh
-              Login_Count: 3
-              First_Login: "2026-12-13T10:30:00+03:00"
-              Last_Login: "2026-12-13T11:00:00+03:00"
-              Invoice_Count: 2
-              Journal_Count: 1
-              Product_Count: 4
-              Service_count: 0
-              Inventory_count: 5
-              First_Invoice_Date_Time: "2026-12-10T09:00:00+03:00"
-              Last_Invoice_Date_Time: "2026-12-12T16:00:00+03:00"
-              Last_Journal_Date_Time: "2026-12-11T12:00:00+03:00"
-              Last_Inventory_Date_Time: "2026-12-12T14:00:00+03:00"
-              Last_Product_Date_Time: "2026-12-12T15:00:00+03:00"
-              Last_Service_Date_Time: "2026-12-09T10:00:00+03:00"
-              Last_Product_Added_Name: Notebook
-              Old_Customer_ID: LEGACY-90001
+            examples:
+              partialUpdate:
+                summary: Partial update (metrics only)
+                value:
+                  Qaema_Customer_ID: qaema-contract-20261216094130-01e1-acct
+                  Invoice_Count: 7
+              fullCreate:
+                summary: Create (Account_Name required)
+                value:
+                  Account_Name: TEST Qaimah Account 03
+                  Qaema_Customer_ID: TEST-QAEM-90001
+                  Unified_CR: "9900990001"
+                  City: Riyadh
+                  Login_Count: 3
       responses:
         "201":
           description: Account created
@@ -172,7 +166,7 @@ paths:
                   Account_Name: TEST Qaimah Account 03
                   Qaema_Customer_ID: TEST-QAEM-90001
         "200":
-          description: Account updated
+          description: Account updated (partial OK)
           content:
             application/json:
               schema:
@@ -181,8 +175,9 @@ paths:
                 success: true
                 action: updated
                 data:
-                  Account_Name: TEST Qaimah Account 03
-                  Qaema_Customer_ID: TEST-QAEM-90001
+                  Qaema_Customer_ID: qaema-contract-20261216094130-01e1-acct
+                  Account_Name: Qaema Contract 01e1
+                  Invoice_Count: 7
         "422":
           description: Validation error
           content:
@@ -309,15 +304,14 @@ paths:
       tags: [Contacts]
       summary: Contact — Create / Update
       description: |
-        Upsert Contact by `Qaema_ID`. Links to Account via `Qaema_Customer_ID` (Account must exist).
-        One Account can have many Contacts (each with its own `Qaema_ID`).
+        Upsert Contact by **`Qaema_ID`** (Contact unique key).  
+        Links to Account via `Qaema_Customer_ID` (must match Account subscriber ID).  
+        One Account can have many Contacts — always target the Contact by its own `Qaema_ID` (not by Account ID alone).  
+        `Last_Name` required on **create only**. Update may send only changed fields (e.g. Email).
 
-        **curl**
-        ```bash
-        curl -X POST "https://sandbox.zohoapis.sa/crm/v7/functions/dev_create_update_contact/actions/execute?auth_type=oauth" \
-          -H "Authorization: Zoho-oauthtoken YOUR_ACCESS_TOKEN" \
-          -H "Content-Type: application/json" \
-          -d "{\"First_Name\":\"Sara\",\"Last_Name\":\"Ahmed\",\"Email\":\"sara.ahmed@example.com\",\"Phone\":\"966511099002\",\"Account_Name\":\"TEST Qaimah Account 03\",\"Qaema_Customer_ID\":\"TEST-QAEM-90001\",\"Qaema_ID\":\"TEST-QAEM-C-90002\"}"
+        **Partial update example**
+        ```json
+        {"Qaema_ID":"qaema-contract-20261216094130-01e1-contact","Qaema_Customer_ID":"qaema-contract-20261216094130-01e1-acct","Email":"worker-shape@example.test"}
         ```
       operationId: createUpdateContact
       parameters:
@@ -330,14 +324,21 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/ContactUpsertRequest"
-            example:
-              First_Name: Sara
-              Last_Name: Ahmed
-              Email: sara.ahmed@example.com
-              Phone: "966511099002"
-              Account_Name: TEST Qaimah Account 03
-              Qaema_Customer_ID: TEST-QAEM-90001
-              Qaema_ID: TEST-QAEM-C-90002
+            examples:
+              partialUpdate:
+                summary: Partial update (no Last_Name)
+                value:
+                  Qaema_ID: qaema-contract-20261216094130-01e1-contact
+                  Qaema_Customer_ID: qaema-contract-20261216094130-01e1-acct
+                  Email: worker-shape@example.test
+              fullCreate:
+                summary: Create
+                value:
+                  First_Name: Sara
+                  Last_Name: Ahmed
+                  Email: sara.ahmed@example.com
+                  Qaema_Customer_ID: TEST-QAEM-90001
+                  Qaema_ID: TEST-QAEM-C-90002
       responses:
         "201":
           description: Contact created
@@ -354,11 +355,20 @@ paths:
                   Qaema_Customer_ID: TEST-QAEM-90001
                   Qaema_ID: TEST-QAEM-C-90002
         "200":
-          description: Contact updated
+          description: Contact updated (partial OK)
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ContactSuccessResponse"
+              example:
+                success: true
+                action: updated
+                data:
+                  Qaema_ID: qaema-contract-20261216094130-01e1-contact
+                  Qaema_Customer_ID: qaema-contract-20261216094130-01e1-acct
+                  Last_Name: Contract
+                  Email: worker-shape@example.test
+                  Account_Name: Qaema Contract 01e1
         "422":
           description: Validation / account not found
           content:
@@ -475,14 +485,15 @@ paths:
       tags: [Subscriptions]
       summary: Subscriptions / sales-order — Create / Update
       description: |
-        Upsert Subscription by `Subscription_ID` on CRM module **Sales_Orders_Uploading**.
+        Upsert on CRM module **Sales_Orders_Uploading**.  
+        - **Update / lookup:** `Qaema_ID` alone (subscriber ID = Account `Qaema_Customer_ID`) **or** `Subscription_ID`  
+        - **Create:** `Subscription_ID` required  
+        - Success `data` always includes `Qaema_ID` when available  
+        - If multiple subscriptions share one `Qaema_ID` → `422 MULTIPLE_MATCHES` (send `Subscription_ID`)
 
-        **curl**
-        ```bash
-        curl -X POST "https://sandbox.zohoapis.sa/crm/v7/functions/dev_create_update_subscription/actions/execute?auth_type=oauth" \
-          -H "Authorization: Zoho-oauthtoken YOUR_ACCESS_TOKEN" \
-          -H "Content-Type: application/json" \
-          -d "{\"Payment_Status\":\"Paid\",\"Product_Tier\":\"Standard\",\"Subscription_Creation_Channel\":\"Website\",\"Subscription_Status\":\"Active\",\"Payment_Frequency\":\"Monthly\",\"Offer_Name\":\"Winter offer\",\"Sales_Agent_Arabic_Name\":\"سارة\",\"Sales_Agent_English_Name\":\"Sara\",\"Subscription_Update_Date\":\"2026-12-09T10:30:00+03:00\",\"Refunded_Amount\":0.0,\"Sales_Agent_Code\":\"AG-02\",\"Sales_Agent_Email\":\"agent@example.com\",\"Subscription_ID\":\"TEST-SUB-90002\",\"Promo_Code\":\"WINTER\",\"Subscription_Create_Date\":\"2026-12-09T10:30:00+03:00\",\"Quotation_ID\":\"QT-02\",\"Payment_Time\":\"2026-12-09T10:30:00+03:00\",\"Actual_Paid_Amount\":149.5,\"Subscription_Price\":149.5,\"Customer_CR\":\"9900990002\",\"Agent_Channel\":\"Direct\",\"Credit_Amount\":0.0,\"Old_Subscription_ID\":\"LEGACY-SUB-02\"}"
+        **Update by Qaema_ID only**
+        ```json
+        {"Qaema_ID":"qaema-contract-20261216094130-01e1-acct","Actual_Paid_Amount":12.5}
         ```
       operationId: createUpdateSubscription
       parameters:
@@ -495,30 +506,25 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/SubscriptionUpsertRequest"
-            example:
-              Payment_Status: Paid
-              Product_Tier: Standard
-              Subscription_Creation_Channel: Website
-              Subscription_Status: Active
-              Payment_Frequency: Monthly
-              Offer_Name: Winter offer
-              Sales_Agent_Arabic_Name: سارة
-              Sales_Agent_English_Name: Sara
-              Subscription_Update_Date: "2026-12-09T10:30:00+03:00"
-              Refunded_Amount: 0.0
-              Sales_Agent_Code: AG-02
-              Sales_Agent_Email: agent@example.com
-              Subscription_ID: TEST-SUB-90002
-              Promo_Code: WINTER
-              Subscription_Create_Date: "2026-12-09T10:30:00+03:00"
-              Quotation_ID: QT-02
-              Payment_Time: "2026-12-09T10:30:00+03:00"
-              Actual_Paid_Amount: 149.5
-              Subscription_Price: 149.5
-              Customer_CR: "9900990002"
-              Agent_Channel: Direct
-              Credit_Amount: 0.0
-              Old_Subscription_ID: LEGACY-SUB-02
+            examples:
+              updateByQaemaId:
+                summary: Update by Qaema_ID only
+                value:
+                  Qaema_ID: qaema-contract-20261216094130-01e1-acct
+                  Actual_Paid_Amount: 12.5
+              fullCreate:
+                summary: Create (Subscription_ID required)
+                value:
+                  Subscription_ID: TEST-SUB-90002
+                  Qaema_ID: TEST-QAEM-90001
+                  Payment_Status: Paid
+                  Product_Tier: Standard
+                  Subscription_Status: Active
+                  Product_Name: Qaema Standard
+                  Subscription_Start_Date: "2026-12-01"
+                  Subscription_End_Date: "2027-12-01"
+                  Auto_Renwal: true
+                  Actual_Paid_Amount: 149.5
       responses:
         "201":
           description: Subscription created
@@ -531,15 +537,23 @@ paths:
                 action: created
                 data:
                   Subscription_ID: TEST-SUB-90002
-                  Subscription_Status: Active
+                  Qaema_ID: TEST-QAEM-90001
         "200":
           description: Subscription updated
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/SubscriptionSuccessResponse"
+              example:
+                success: true
+                action: updated
+                data:
+                  Qaema_ID: qaema-contract-20261216094130-01e1-acct
+                  Subscription_ID: qaema-contract-20261216094130-01e1-business
+                  Actual_Paid_Amount: 12.5
+                  Account_Name: Qaema Contract 01e1
         "422":
-          description: Validation error
+          description: Validation / multiple matches
           content:
             application/json:
               schema:
@@ -547,31 +561,38 @@ paths:
               example:
                 success: false
                 error:
-                  code: VALIDATION_ERROR
-                  field: Subscription_ID
-                  message: External ID is required.
+                  code: MULTIPLE_MATCHES
+                  field: Qaema_ID
+                  message: Multiple subscriptions match this Qaema_ID. Send Subscription_ID to identify the record.
 
   /crm/v7/functions/dev_get_subscription/actions/execute:
     get:
       tags: [Subscriptions]
       summary: Subscriptions / sales-order — Get
       description: |
-        Fetch by query param `Subscription_ID`.
-        Function argument must be named `Subscription_ID`.
+        Fetch by **`Qaema_ID`** and/or **`Subscription_ID`** (query params).  
+        At least one is required. Prefer `Qaema_ID` for subscriber lookup.  
+        Response includes `Qaema_ID`.
 
-        **curl**
+        **curl (by Qaema_ID)**
         ```bash
-        curl -X GET "https://sandbox.zohoapis.sa/crm/v7/functions/dev_get_subscription/actions/execute?auth_type=oauth&Subscription_ID=TEST-SUB-90002" \
+        curl -X GET "https://sandbox.zohoapis.sa/crm/v7/functions/dev_get_subscription/actions/execute?auth_type=oauth&Qaema_ID=qaema-contract-20261216094130-01e1-acct" \
           -H "Authorization: Zoho-oauthtoken YOUR_ACCESS_TOKEN"
         ```
       operationId: getSubscription
       parameters:
         - $ref: "#/components/parameters/authType"
+        - name: Qaema_ID
+          in: query
+          required: false
+          schema: { type: string }
+          example: qaema-contract-20261216094130-01e1-acct
+          description: Subscriber ID (same as Account Qaema_Customer_ID)
         - name: Subscription_ID
           in: query
-          required: true
+          required: false
           schema: { type: string }
-          example: TEST-SUB-90002
+          example: qaema-contract-20261216094130-01e1-business
       security:
         - ZohoOAuth: []
       responses:
@@ -585,9 +606,10 @@ paths:
                 success: true
                 action: retrieved
                 data:
-                  Subscription_ID: TEST-SUB-90002
-                  Payment_Status: Paid
-                  Subscription_Status: Active
+                  Qaema_ID: qaema-contract-20261216094130-01e1-acct
+                  Subscription_ID: qaema-contract-20261216094130-01e1-business
+                  Actual_Paid_Amount: 12.5
+                  Offer_Name: Sandbox Contract Baseline
         "404":
           description: Not found
           content:
@@ -595,7 +617,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "422":
-          description: Validation error
+          description: Validation / multiple matches
           content:
             application/json:
               schema:
@@ -692,9 +714,11 @@ components:
 
     AccountUpsertRequest:
       type: object
-      required: [Account_Name, Qaema_Customer_ID]
+      required: [Qaema_Customer_ID]
       properties:
-        Account_Name: { type: string }
+        Account_Name:
+          type: string
+          description: Required on create only. Optional on update.
         Qaema_Customer_ID:
           type: string
           description: Upsert key. CRM stores as Qaemaa_Account_ID.
@@ -760,16 +784,18 @@ components:
 
     ContactUpsertRequest:
       type: object
-      required: [Qaema_ID, Qaema_Customer_ID, Last_Name]
+      required: [Qaema_ID]
       properties:
         Qaema_ID:
           type: string
-          description: Contact unique key
+          description: Contact unique key (always required to target the Contact)
         Qaema_Customer_ID:
           type: string
-          description: Links to Account
+          description: Links to Account. Required on create; optional on update if already linked.
         First_Name: { type: string }
-        Last_Name: { type: string }
+        Last_Name:
+          type: string
+          description: Required on create only. Optional on update.
         Email: { type: string }
         Phone: { type: string }
         Account_Name: { type: string }
@@ -808,11 +834,13 @@ components:
 
     SubscriptionUpsertRequest:
       type: object
-      required: [Subscription_ID]
       properties:
+        Qaema_ID:
+          type: string
+          description: Subscriber ID (= Account Qaema_Customer_ID). Enough alone for update/lookup.
         Subscription_ID:
           type: string
-          description: Upsert key on Sales_Orders_Uploading
+          description: Subscription row key. Required on create. Optional on update if Qaema_ID is sent.
         Payment_Status: { type: string }
         Product_Tier: { type: string }
         Subscription_Creation_Channel: { type: string }
@@ -834,7 +862,10 @@ components:
         Customer_CR: { type: string }
         Agent_Channel: { type: string }
         Credit_Amount: { type: number, format: double }
-        Old_Subscription_ID: { type: string }
+        Product_Name: { type: string }
+        Subscription_Start_Date: { type: string, description: "yyyy-MM-dd" }
+        Subscription_End_Date: { type: string, description: "yyyy-MM-dd" }
+        Auto_Renwal: { type: boolean, description: "Workbook spelling Auto_Renwal" }
 
     SubscriptionSuccessResponse:
       type: object
