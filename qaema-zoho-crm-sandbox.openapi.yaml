@@ -17,12 +17,19 @@ info:
     | --- | --- | --- |
     | Account | `Qaema_Customer_ID` | CRM stores as `Qaemaa_Account_ID` |
     | Contact | `Qaema_ID` | Link Account via `Qaema_Customer_ID` (same subscriber value as Account) |
-    | Subscription / sales-order | `Qaema_ID` **or** `Subscription_ID` | Module `Sales_Orders_Uploading`. Subscriber link = `Qaema_ID` (same value as Account `Qaema_Customer_ID`). Row key for create = `Subscription_ID`. |
+    | Subscription / sales-order | `Qaema_ID` | Module `Sales_Orders_Uploading`. Subscriber key = `Qaema_ID` (same value as Account `Qaema_Customer_ID`). `Subscription_ID` is stored on that row and **can change**. Create still needs both IDs. |
 
     ### Partial updates (v2.2)
     - **Account:** `Account_Name` required on **create only**. Update with `Qaema_Customer_ID` + only fields being changed.
     - **Contact:** Target by `Qaema_ID`. `Last_Name` required on **create only**. Update without resending unchanged `Last_Name`.
-    - **Subscription:** Update / GET by `Qaema_ID` alone (no `Subscription_ID` required). Create still needs `Subscription_ID`. Success responses include `Qaema_ID`.
+    - **Subscription:** Update / GET by `Qaema_ID` alone (no `Subscription_ID` required). Create still needs `Qaema_ID` and `Subscription_ID`. Success responses include `Qaema_ID`.
+
+    ### Subscription ID change (v2.3)
+    Send the same `Qaema_ID` with a new `Subscription_ID`. The API finds the existing row by `Qaema_ID` and updates that same row. It does **not** create a second row.
+    - Omitted fields stay unchanged.
+    - If the new `Subscription_ID` already belongs to a **different** row → **422** `VALIDATION_ERROR`.
+    - If more than one row has that `Qaema_ID` → **422** `MULTIPLE_MATCHES`. Keep exactly one subscription row per subscriber.
+    - After the change, GET by the same `Qaema_ID` returns the new `Subscription_ID`. GET by the old `Subscription_ID` returns **404**.
 
     ### Omitted vs JSON null (Account & Contact upsert)
     | In JSON body | Behaviour |
@@ -44,7 +51,7 @@ info:
     1. Get token via OAuth (Postman or curl below)
     2. Call CRM function URLs with `auth_type=oauth` + `Authorization: Zoho-oauthtoken …`
     3. **Swagger Try it out** in browser will often show *Failed to fetch* (Zoho CORS). Use **Postman** or the **curl** in each operation.
-  version: 2.2.0
+  version: 2.3.0
   contact:
     name: Neotek / Waqas (Hallek)
 
@@ -514,15 +521,23 @@ paths:
       summary: Subscriptions / sales-order — Create / Update
       description: |
         Upsert on CRM module **Sales_Orders_Uploading**.  
-        - **Update / lookup:** `Qaema_ID` alone (subscriber ID = Account `Qaema_Customer_ID`) **or** `Subscription_ID`  
-        - **Create:** `Subscription_ID` required  
-        - Success `data` always includes `Qaema_ID` when available  
-        - If multiple subscriptions share one `Qaema_ID` → `422 MULTIPLE_MATCHES` (send `Subscription_ID`)
+        - **Lookup:** if `Qaema_ID` is sent, find the row by `Qaema_ID` first. If `Qaema_ID` is omitted, find the row by `Subscription_ID`.  
+        - **Update:** one matching row is updated in place. A new `Subscription_ID` on that same `Qaema_ID` replaces the old `Subscription_ID`. A second row is not created.  
+        - **Create:** both `Qaema_ID` and `Subscription_ID` are required when no row matches.  
+        - Success `data` always includes `Qaema_ID` when available.  
+        - If multiple subscriptions share one `Qaema_ID` → `422 MULTIPLE_MATCHES`. Keep exactly one row for that subscriber.  
+        - If the new `Subscription_ID` already exists on another row → `422 VALIDATION_ERROR`.
 
         **Update by Qaema_ID only**
         ```json
         {"Qaema_ID":"qaema-contract-20261216094130-01e1-acct","Actual_Paid_Amount":12.5}
         ```
+
+        **Change Subscription_ID on the same Qaema_ID**
+        ```json
+        {"Qaema_ID":"manual-019-384804/A","Subscription_ID":"manual-019-384804/replacement"}
+        ```
+        Result: `200` `action: updated`. Same CRM row. `Subscription_ID` becomes `manual-019-384804/replacement`.
       operationId: createUpdateSubscription
       parameters:
         - $ref: "#/components/parameters/authType"
@@ -540,8 +555,13 @@ paths:
                 value:
                   Qaema_ID: qaema-contract-20261216094130-01e1-acct
                   Actual_Paid_Amount: 12.5
+              changeSubscriptionId:
+                summary: Change Subscription_ID on the same Qaema_ID
+                value:
+                  Qaema_ID: manual-019-384804/A
+                  Subscription_ID: manual-019-384804/replacement
               fullCreate:
-                summary: Create (Subscription_ID required)
+                summary: Create (Qaema_ID and Subscription_ID required)
                 value:
                   Subscription_ID: TEST-SUB-90002
                   Qaema_ID: TEST-QAEM-90001
@@ -576,10 +596,9 @@ paths:
                 success: true
                 action: updated
                 data:
-                  Qaema_ID: qaema-contract-20261216094130-01e1-acct
-                  Subscription_ID: qaema-contract-20261216094130-01e1-business
-                  Actual_Paid_Amount: 12.5
-                  Account_Name: Qaema Contract 01e1
+                  Qaema_ID: manual-019-384804/A
+                  Subscription_ID: manual-019-384804/replacement
+                  Account_Name: Subscription owner A
         "422":
           description: Validation / multiple matches
           content:
@@ -591,7 +610,7 @@ paths:
                 error:
                   code: MULTIPLE_MATCHES
                   field: Qaema_ID
-                  message: Multiple subscriptions match this Qaema_ID. Send Subscription_ID to identify the record.
+                  message: Multiple subscriptions match this Qaema_ID. Keep exactly one row for this subscriber.
 
   /crm/v7/functions/dev_get_subscription/actions/execute:
     get:
@@ -599,7 +618,9 @@ paths:
       summary: Subscriptions / sales-order — Get
       description: |
         Fetch by **`Qaema_ID`** and/or **`Subscription_ID`** (query params).  
-        At least one is required. Prefer `Qaema_ID` for subscriber lookup.  
+        At least one is required.  
+        If `Subscription_ID` is sent, lookup uses `Subscription_ID`. If only `Qaema_ID` is sent, lookup uses `Qaema_ID`.  
+        After a `Subscription_ID` change, GET by the same `Qaema_ID` returns the new `Subscription_ID`.  
         Response includes `Qaema_ID`.
 
         **curl (by Qaema_ID)**
@@ -871,10 +892,10 @@ components:
       properties:
         Qaema_ID:
           type: string
-          description: Subscriber ID (= Account Qaema_Customer_ID). Enough alone for update/lookup.
+          description: Subscriber ID (= Account Qaema_Customer_ID). Lookup key for update. Required on create.
         Subscription_ID:
           type: string
-          description: Subscription row key. Required on create. Optional on update if Qaema_ID is sent.
+          description: Subscription ID stored on the row. Required on create. On update, a new value replaces the old Subscription_ID on the same Qaema_ID row.
         Payment_Status: { type: string }
         Product_Tier: { type: string }
         Subscription_Creation_Channel: { type: string }
